@@ -64,7 +64,7 @@ library
     Data.Monoid.RightAction.Time.Orphans
 
   build-depends:
-    base >=4.12 && <4.22,
+    base >=4.12 && <4.23,
     changeset ==0.2.2,
     time >=1.12 && <1.16,
 
