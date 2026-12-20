@@ -4,7 +4,7 @@ module Data.Monoid.RightAction.Set where
 import GHC.Generics (Generic)
 
 -- containers
-import Data.Set
+import Data.Set (Set, delete, difference, insert, intersection, union)
 
 -- changeset
 import Data.Monoid.RightAction (RightAction (..))
