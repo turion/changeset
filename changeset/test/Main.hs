@@ -1,3 +1,5 @@
+{-# LANGUAGE CPP #-}
+{-# LANGUAGE OverloadedStrings #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
 module Main (main) where
@@ -28,8 +30,15 @@ import Test.Falsify.Generator (Gen)
 import qualified Test.Falsify.Generator as Gen
 import Test.Falsify.Predicate ((.$))
 import qualified Test.Falsify.Predicate as P
-import Test.Falsify.Range (between)
+#if MIN_VERSION_falsify(0,4,0)
+import Test.Falsify (assert, gen)
+import Test.Falsify.Range (inclusive)
+import Test.Tasty.Falsify (testProperty)
+#else
+import Data.Bits (FiniteBits)
+import Test.Falsify.Range (Range, between)
 import Test.Tasty.Falsify (assert, gen, testProperty)
+#endif
 
 -- containers
 import qualified Data.Map as M
@@ -184,14 +193,14 @@ main =
       , testGroup
           "FilterableChange"
           [ testCase "Can change a map with FilterableChange" $
-              M.fromList [(0 :: Int, "hello"), (1, "world")] `actRight` FilterableChange (justChange $ ImapChange (\i -> if i == 2 then rEndo toUpper else mempty))
+              M.fromList [(0 :: Int, "hello" :: String), (1, "world")] `actRight` FilterableChange (justChange $ ImapChange (\i -> if i == 2 then rEndo toUpper else mempty))
                 @?= M.fromList [(0 :: Int, "heLlo"), (1, "woRld")]
           ]
       , testGroup
           "FilterableChanges"
           [ testCase "Can change a map depending on content" $
-              M.fromList [(0 :: Int, "hello"), (1, "world"), (2, "!")]
-                `actRight` FilterableChanges
+              M.fromList [(0 :: Int, "hello" :: String), (1, "world"), (2, "!")]
+                `actRight` FilterableChanges @String @(Last String)
                   ( \case
                       "hello" -> FilterablePositionChange (set "hi")
                       "!" -> FilterablePositionDelete
@@ -203,13 +212,13 @@ main =
           "AlignChanges"
           [ testCase "Can change a map with another map" $
               M.fromList
-                [ (0 :: Int, "hello")
+                [ (0 :: Int, "hello" :: String)
                 , (1, "world")
                 , (2, "!")
                 ]
                 `actRight` AlignChanges
                   ( M.fromList
-                      [ (0 :: Int, SetAlignPosition "hi")
+                      [ (0 :: Int, SetAlignPosition ("hi" :: String))
                       , (1, ChangeAlignPosition $ FmapChange @[] $ rEndo toUpper)
                       , (2, DeleteAlignPosition)
                       , (3, SetAlignPosition "...")
@@ -476,8 +485,13 @@ changesLaws act diffFn genS genW =
 
 -- * Generators
 
+#if !MIN_VERSION_falsify(0,4,0)
+inclusive :: (Integral a, FiniteBits a) => (a, a) -> Range a
+inclusive = between
+#endif
+
 genInt :: Gen Int
-genInt = Gen.int (between (0, 100))
+genInt = Gen.int (inclusive (0, 100))
 
 genSetTo :: Gen (SetTo Int)
 genSetTo = genDefault (Proxy @Std)
@@ -485,8 +499,8 @@ genSetTo = genDefault (Proxy @Std)
 -- | Generate a non-zero rational (for Product torsor, avoiding division by zero).
 genNonZeroRational :: Gen Rational
 genNonZeroRational = do
-  n <- Gen.int (between (1, 100))
-  d <- Gen.int (between (1, 100))
+  n <- Gen.int (inclusive (1, 100))
+  d <- Gen.int (inclusive (1, 100))
   sign <- Gen.bool True
   pure $ (if sign then 1 else -1) * fromIntegral n / fromIntegral d
 
@@ -503,7 +517,7 @@ genMaybe :: Gen a -> Gen (Maybe a)
 genMaybe = Gen.shrinkToNothing
 
 genChanges :: Gen w -> Gen (Changes w)
-genChanges genW = changes <$> Gen.list (between (0, 5)) genW
+genChanges genW = changes <$> Gen.list (inclusive (0, 5)) genW
 
 genListChangeInt :: Gen (ListChange Int)
 genListChangeInt = genDefault (Proxy @Std)
@@ -521,38 +535,38 @@ genMaybeInt :: Gen (Maybe Int)
 genMaybeInt = genDefault (Proxy @Std)
 
 genSmallList :: Gen a -> Gen [a]
-genSmallList = Gen.list (between (0, 5))
+genSmallList = Gen.list (inclusive (0, 5))
 
 genAlignChangesMap :: Gen (AlignPositionChange w s) -> Gen (AlignChanges (M.Map Int) w s)
 genAlignChangesMap genAPC = do
-  kvs <- Gen.list (between (0, 5)) $ do
-    k <- Gen.int (between (0, 10))
+  kvs <- Gen.list (inclusive (0, 5)) $ do
+    k <- Gen.int (inclusive (0, 10))
     v <- genAPC
     pure (k, v)
   pure $ AlignChanges $ M.fromList kvs
 
 genSmallMap :: (Ord k) => Gen k -> Gen v -> Gen (M.Map k v)
 genSmallMap genK genV = do
-  kvs <- Gen.list (between (0, 5)) ((,) <$> genK <*> genV)
+  kvs <- Gen.list (inclusive (0, 5)) ((,) <$> genK <*> genV)
   pure $ M.fromList kvs
 
 genMapIntInt :: Gen (M.Map Int (Sum Int))
-genMapIntInt = genSmallMap (Gen.int (between (0, 10))) genSumInt
+genMapIntInt = genSmallMap (Gen.int (inclusive (0, 10))) genSumInt
 
 genSumInteger :: Gen (Sum Integer)
-genSumInteger = Sum . fromIntegral <$> Gen.int (between (-100, 100))
+genSumInteger = Sum . fromIntegral <$> Gen.int (inclusive (-100, 100))
 
 genProductRational :: Gen (Product Rational)
 genProductRational = do
-  n <- Gen.int (between (1, 100))
-  d <- Gen.int (between (1, 100))
+  n <- Gen.int (inclusive (1, 100))
+  d <- Gen.int (inclusive (1, 100))
   sign <- Gen.bool True
   pure $ Product $ (if sign then 1 else -1) * fromIntegral n / fromIntegral d
 
 genSumRational :: Gen (Sum Rational)
 genSumRational = do
-  n <- Gen.int (between (-100, 100))
-  d <- Gen.int (between (1, 100))
+  n <- Gen.int (inclusive (-100, 100))
+  d <- Gen.int (inclusive (1, 100))
   pure $ Sum $ fromIntegral n / fromIntegral d
 
 genTorsorWrapper :: Gen TorsorWrapper
