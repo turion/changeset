@@ -34,6 +34,11 @@ flag dev
   default: False
   manual: True
 
+flag tasty-falsify
+  description: Test with falsify 0.4 and tasty-falsify. Without it, the tests use falsify 0.3, which includes the tasty integration.
+  default: True
+  manual: False
+
 common opts
   ghc-options:
     -Wall
@@ -114,11 +119,18 @@ test-suite changeset-test
     base,
     changeset,
     containers >=0.6 && <0.8,
-    falsify ^>=0.3.0,
     monoid-extras,
     tasty >=1.4.2 && <1.6,
     tasty-hunit ^>=0.10.2,
     transformers,
+
+  if flag(tasty-falsify)
+    build-depends:
+      falsify ^>=0.4.0,
+      tasty-falsify ^>=0.1.0,
+  else
+    build-depends:
+      falsify ^>=0.3.0
 
 test-suite changeset-examples
   import: opts
