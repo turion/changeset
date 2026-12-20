@@ -1,3 +1,6 @@
+{-# LANGUAGE CPP #-}
+{-# LANGUAGE OverloadedStrings #-}
+
 module Sequence where
 
 -- base
@@ -20,7 +23,13 @@ import Test.Tasty.HUnit (testCase, (@?=))
 
 -- falsify
 
+#if MIN_VERSION_falsify(0,4,0)
+import Test.Falsify
+import Test.Falsify.Generator
+#else
+import Data.Bits (FiniteBits)
 import Test.Falsify.Generator hiding (enum)
+#endif
 import Test.Falsify.Predicate hiding (between)
 import Test.Falsify.Range
 import Test.Tasty.Falsify
@@ -75,7 +84,7 @@ tests =
         , testProperty "Torsor law 1 semantic" $ do
             s <- gen sequence
             edit <- gen editScript
-            info $ show ("s `differenceRight` (s `actRight` edit)", s `differenceRight` (s `actRight` edit) :: EditScript String)
+            info $ show ("s `differenceRight` (s `actRight` edit)" :: String, s `differenceRight` (s `actRight` edit) :: EditScript String)
             assert $
               eq
                 .$ ("s `actRight` (s `differenceRight` (s `actRight` edit)", s `actRight` (s `differenceRight` (s `actRight` edit) :: EditScript String))
@@ -83,7 +92,7 @@ tests =
         , testProperty "Torsor law 2" $ do
             sOrig <- gen sequence
             sActed <- gen sequence
-            info $ show ("sOrig `differenceRight` sActed", sOrig `differenceRight` sActed :: EditScript String)
+            info $ show ("sOrig `differenceRight` sActed" :: String, sOrig `differenceRight` sActed :: EditScript String)
             assert $
               eq
                 .$ ("sOrig `actRight` (sOrig `differenceRight` sActed)", sOrig `actRight` (sOrig `differenceRight` sActed :: EditScript String))
@@ -96,9 +105,9 @@ tests =
                 .$ ("mempty", mempty :: EditScript String)
         , testProperty "Subsequence is recognized" $ do
             s <- gen sequence
-            insertions <- gen $ changes <$> list (between (0, 100)) insertAt
+            insertions <- gen $ changes <$> list (inclusive (0, 100)) insertAt
             let sBigger = s `actRight` insertions
-            info $ show ("sBigger", sBigger)
+            info $ show ("sBigger" :: String, sBigger)
             assert $
               satisfies
                 ( "all DeleteAt"
@@ -126,7 +135,7 @@ tests =
             sActed <- gen sequence
             edit <- gen editScript
             let minimalEdit = sOrig `differenceRight` sActed
-            info $ show ("sOrig `actRight` edit", sOrig `actRight` edit)
+            info $ show ("sOrig `actRight` edit" :: String, sOrig `actRight` edit)
             when (sOrig `actRight` edit /= sActed) discard
             assert $
               (le `on` transparent length)
@@ -135,20 +144,25 @@ tests =
         ]
     ]
 
+#if !MIN_VERSION_falsify(0,4,0)
+inclusive :: (Integral a, FiniteBits a) => (a, a) -> Range a
+inclusive = between
+#endif
+
 sequence :: Gen (Seq String)
-sequence = list (between (0, 10)) string <&> Seq.fromList
+sequence = list (inclusive (0, 10)) string <&> Seq.fromList
 
 string :: Gen String
-string = list (between (0, 3)) (inRange (enum ('a', 'z')))
+string = list (inclusive (0, 3)) (inRange (enum ('a', 'z')))
 
 deleteAt :: Gen (SeqEdit String)
-deleteAt = DeleteAt <$> int (between (0, 10))
+deleteAt = DeleteAt <$> int (inclusive (0, 10))
 
 insertAt :: Gen (SeqEdit String)
-insertAt = InsertAt <$> int (between (0, 10)) <*> string
+insertAt = InsertAt <$> int (inclusive (0, 10)) <*> string
 
 seqEdit :: Gen (SeqEdit String)
 seqEdit = choose deleteAt insertAt
 
 editScript :: Gen (EditScript String)
-editScript = EditScript . changes <$> list (between (0, 10)) seqEdit
+editScript = EditScript . changes <$> list (inclusive (0, 10)) seqEdit
